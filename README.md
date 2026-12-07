@@ -34,7 +34,7 @@ Another city: add `cities/<name>.yaml`, then `make run CITY=<name>`
 - [x] M3 Route API (FastAPI) — `make api`, docs at http://localhost:8000/docs
 - [x] M4 Web map (MapLibre + Vite) — `make web`, open http://localhost:5173
 - [ ] M5 Golden routes walked and judged — kit ready (`make review`), scores pending
-- [ ] M6 Public repo + deploy (Oracle Cloud Always Free + Cloudflare Pages)
+- [ ] M6 Public repo + deploy (Oracle Cloud Always Free + Cloudflare Pages) — files ready, see [docs/DEPLOY.md](docs/DEPLOY.md)
 
 ## Licences
 

@@ -1,0 +1,10 @@
+data/
+graph-cache/
+bin/
+logs/
+.venv/
+web/
+docs/
+.git/
+.env
+**/__pycache__

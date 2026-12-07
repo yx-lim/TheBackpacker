@@ -171,13 +171,14 @@ No database is needed for v1.
   - Map tiles: OpenFreeMap (free). Geocoding: public Nominatim (≤1 req/s), Photon on the same server if traffic grows.
   - Local development: GraphHopper jar on Java 21 directly (Docker not needed locally).
 - **Domain + TLS:** ❓ domain name; Caddy handles certificates automatically.
-- **CI/CD:** GitHub Actions: tests + lint on pull requests; build and push Docker images on `main`; deploy by SSH or a manual step.
+- **CI/CD:** GitHub Actions (`.github/workflows/ci.yml`): Python tests + web build on every push and pull request. Website redeploys automatically from Cloudflare Pages' Git integration. Server update: `git pull && docker compose up -d --build` (manual in v1).
+- **How-to:** [DEPLOY.md](DEPLOY.md). Without a domain the API uses `<ip-with-dashes>.sslip.io` for HTTPS.
 - **Secrets:** none required for v1 (all open data). Keep `.env` out of git anyway.
 
 ## 9. Security and abuse
 *Why: a public free API will be scraped; plan for it.*
 
-- Rate limit per IP in Caddy or the API (e.g. 30 requests/min).
+- Rate limit per IP in the API: `RATE_LIMIT_PER_MIN` (default 30 in production, off locally). In memory, so it assumes one API process.
 - Validate everything: coordinate ranges, detour bounds, supported city.
 - CORS: only the official frontend + documented public use. ❓ allow all for open use?
 - GraphHopper is **not** exposed to the internet (internal network only).

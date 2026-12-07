@@ -1,0 +1,11 @@
+# HTTPS for the API. Caddy gets and renews the certificate automatically.
+# DOMAIN comes from .env, e.g. 158-101-23-45.sslip.io or api.thebackpacker.app
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:8000
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+	}
+}

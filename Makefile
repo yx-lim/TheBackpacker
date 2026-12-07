@@ -5,7 +5,7 @@ EXTRACT_URL := $(shell awk '/^extract_url:/{print $$2}' cities/$(CITY).yaml)
 BBOX := $(shell awk '/^bbox:/{print $$2}' cities/$(CITY).yaml)
 JAVA_OPTS ?= -Xmx2g
 
-.PHONY: help data graphhopper run clean-graph test-route zones golden test api
+.PHONY: help data graphhopper run clean-graph test-route zones golden test api web review
 
 help:
 	@echo "make data         download + clip OSM extract for CITY=$(CITY)"

@@ -1,0 +1,45 @@
+# Production stack: Caddy (HTTPS) -> API -> GraphHopper.
+# Only Caddy is reachable from the internet. See docs/DEPLOY.md.
+services:
+  graphhopper:
+    build:
+      context: .
+      dockerfile: deploy/graphhopper.Dockerfile
+    restart: unless-stopped
+    environment:
+      JAVA_OPTS: ${GH_JAVA_OPTS:--Xmx3g}
+    volumes:
+      - ./data:/app/data:ro
+      - graph:/app/graph-cache
+    expose: ["8989"]
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/api.Dockerfile
+    restart: unless-stopped
+    depends_on: [graphhopper]
+    environment:
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-30}
+    volumes:
+      - ./data:/app/data
+      - ./docs:/app/docs
+    expose: ["8000"]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  graph:
+  caddy_data:
+  caddy_config:

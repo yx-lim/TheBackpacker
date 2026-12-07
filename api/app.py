@@ -30,6 +30,7 @@ CACHE_SIZE = 2048
 CACHE_TTL_S = 24 * 3600
 STYLES = sorted(p.stem for p in (ROOT / "config" / "styles").glob("*.json"))
 GMAPS_WAYPOINTS = 3  # Google Maps mobile supports only a few waypoints
+RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "0"))  # 0 = off (local dev)
 
 
 class ApiError(Exception):
@@ -99,6 +100,32 @@ def route_json(route: Route, hl, base: Route | None = None, points=None) -> dict
     return out
 
 
+class RateLimiter:
+    """Per-IP sliding window for /v1/route. In memory: fine for one API process.
+
+    Behind Caddy, uvicorn's --proxy-headers puts the real client IP in
+    request.client.host (Caddy overwrites any X-Forwarded-For sent by clients).
+    """
+
+    def __init__(self, per_min: int):
+        self.per_min = per_min
+        self.hits: dict[str, list[float]] = {}
+
+    def allow(self, ip: str) -> bool:
+        if self.per_min <= 0:
+            return True
+        now = time.time()
+        recent = [t for t in self.hits.get(ip, []) if now - t < 60]
+        if len(recent) >= self.per_min:
+            self.hits[ip] = recent
+            return False
+        recent.append(now)
+        self.hits[ip] = recent
+        if len(self.hits) > 10_000:  # forget idle clients
+            self.hits = {k: v for k, v in self.hits.items() if v and now - v[-1] < 60}
+        return True
+
+
 class TTLCache(OrderedDict):
     def get_fresh(self, key):
         item = self.get(key)
@@ -124,6 +151,7 @@ def create_app(gh_client: httpx.AsyncClient | None = None) -> FastAPI:
         state["zones"] = {c: load_zones(c) for c in state["cities"]}
         state["highlights"] = {c: load_highlights(c, state["zones"][c]) for c in state["cities"]}
         state["cache"] = TTLCache()
+        state["limiter"] = RateLimiter(RATE_LIMIT_PER_MIN)
         yield
         if gh_client is None:
             await state["gh"].aclose()
@@ -156,12 +184,15 @@ def create_app(gh_client: httpx.AsyncClient | None = None) -> FastAPI:
 
     @app.get("/v1/route")
     async def route(
+        request: Request,
         from_: Annotated[str, Query(alias="from", description="lat,lon")],
         to: Annotated[str, Query(description="lat,lon")],
         via: Annotated[list[str] | None, Query(description="optional stops, lat,lon (repeatable)")] = None,
         detour: Annotated[float, Query(ge=0, le=MAX_DETOUR)] = 0.2,
         style: str = "balanced",
     ):
+        if not state["limiter"].allow(request.client.host if request.client else "?"):
+            raise ApiError(429, "RATE_LIMITED", "Too many route requests. Try again in a minute.")
         if style not in STYLES:
             raise ApiError(400, "BAD_REQUEST", f"style must be one of {STYLES}")
         if via and len(via) > MAX_STOPS:

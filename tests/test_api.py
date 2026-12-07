@@ -99,3 +99,13 @@ def test_health_and_cities(client_and_calls):
     c, _ = client_and_calls
     assert c.get("/healthz").json()["ok"] is True
     assert c.get("/v1/cities").json()["cities"][0]["name"] == "paris"
+
+
+def test_rate_limit():
+    from api.app import RateLimiter
+
+    rl = RateLimiter(per_min=2)
+    assert rl.allow("1.2.3.4") and rl.allow("1.2.3.4")
+    assert not rl.allow("1.2.3.4")
+    assert rl.allow("5.6.7.8")
+    assert RateLimiter(per_min=0).allow("x")  # off
