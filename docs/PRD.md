@@ -169,7 +169,7 @@ How measured: privacy-friendly counts only (see §7). ❓ analytics tool.
   - Finding 2: a 15 m busy zone also swallowed the Seine's lower riverside paths (Notre-Dame → Eiffel fell from 95% to 60% scenic); 10 m + softer penalty restored 95%.
   - Finding 3: with the busy penalty, some trips had no candidate within budget; added a gentle fallback setting (strength 0.5).
   - Open: Gare du Nord → République now barely detours (+2%; was +16% along the canal). Nathan's 23 Nov walk takes ~1.7 s (target p95 < 1.5 s).
-- [ ] M6: public repo + deploy — **deployment files ready 2026-12-07** (docker-compose, Dockerfiles, Caddy, setup/refresh scripts, CI, rate limit; guide in [DEPLOY.md](DEPLOY.md)). Waiting on: Oracle + Cloudflare accounts (Nathan), public-repo decision
+- [ ] M6: public repo + deploy — **deployment files ready 2026-12-07** (docker-compose, Dockerfiles, Caddy, setup/refresh scripts, CI, rate limit; guide in [DEPLOY.md](DEPLOY.md)). Repo made public 2026-12-07. Docker stack tested locally on Arm Linux (Colima): works. Waiting on: Oracle + Cloudflare accounts (Nathan)
 
 ## 13. Open-source project setup
 *Why: anyone can use it, so they need to know how to.*

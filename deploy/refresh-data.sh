@@ -8,7 +8,7 @@ docker compose run --rm api make data zones
 # Rebuild the graph from the new extract, then restart the API so it loads new zones.
 docker compose stop graphhopper
 docker compose rm -f graphhopper
-docker volume rm "$(basename "$PWD" | tr '[:upper:]' '[:lower:]')_graph" || true
+docker volume rm thebackpacker_graph || true  # name fixed in docker-compose.yml
 docker compose up -d graphhopper
 sleep 60
 docker compose restart api

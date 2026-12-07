@@ -267,7 +267,7 @@ gmap/
 - **More slack doesn't always mean a more scenic route.** The strongest setting tried is strength 3; when that already fits within 20%, raising the detour to 50% changes nothing. v2: add stronger settings, or search the strength until the budget is used.
 - Highlight dots for large areas (parks, squares) sit at the area's inner point, which can be off the route line.
 - Google Maps links only roughly follow the scenic route (about 3 waypoints).
-- Long multi-stop trips are slow: Nathan's 10.7 km walk takes ~1.7 s (5 parallel requests with clipped zones). v2 options: try strong settings first and stop early, cache per leg, or the Java plugin (zones at import).
+- Long multi-stop trips are slow: Nathan's 10.7 km walk takes ~1.7 s natively, 2.0–2.3 s in Docker on Arm (5 parallel requests with clipped zones). v2 options: try strong settings first and stop early, cache per leg, or the Java plugin (zones at import).
 - Review kit: `make review` writes `docs/review/<date>-<city>-golden-review.md` (numbers, automatic checks, Street View links where routes differ, score sheet).
 
 ## 16. Open questions

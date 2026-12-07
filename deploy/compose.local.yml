@@ -1,0 +1,6 @@
+# Local test of the production stack (no HTTPS, port 8088):
+#   DOMAIN=:80 docker compose -f docker-compose.yml -f deploy/compose.local.yml up -d
+services:
+  caddy:
+    ports: !override
+      - "8088:80"

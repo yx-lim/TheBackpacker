@@ -1,5 +1,9 @@
 # Production stack: Caddy (HTTPS) -> API -> GraphHopper.
 # Only Caddy is reachable from the internet. See docs/DEPLOY.md.
+# Fixed project name, so volume names don't depend on the folder name
+# (deploy/refresh-data.sh deletes thebackpacker_graph).
+name: thebackpacker
+
 services:
   graphhopper:
     build:
