@@ -103,29 +103,48 @@ Example sketch (v1), written as penalties only:
 ## 6. API contract
 *Why: the frontend, other developers and tests all depend on it. Version it from day one.*
 
-`GET /v1/route`
+`GET /v1/route` — implemented in `api/app.py` (M3, 2026-12-07). Interactive docs at `/docs`.
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
-| `from`, `to` | `lat,lon` | required | must be inside a supported city |
+| `from`, `to` | `lat,lon` | required | all points must be inside one supported city |
+| `via` | `lat,lon`, repeatable | none | up to 3 stops, visited in order |
 | `detour` | float 0–0.5 | 0.2 | |
-| `style` | `iconic` \| `local` \| `balanced` | `balanced` | v2 |
-| `step_free` | bool | false | ❓ v1/v2 |
+| `style` | name of a file in `config/styles/` | `balanced` | only `balanced` exists in v1 |
+| `step_free` | bool | false | ❓ not built yet |
 
 Response (shape):
 ```json
 {
   "city": "paris",
-  "shortest": { "distance_m": 2100, "duration_s": 1580, "geometry": "<encoded polyline>" },
-  "scenic":   { "distance_m": 2460, "duration_s": 1850, "geometry": "...",
-                "extra_pct": 17, "highlights": [ { "name": "Pont des Arts", "type": "bridge", "lat": 0, "lon": 0 } ] },
+  "shortest": { "distance_m": 10733, "duration_s": 7740, "geometry": { "type": "LineString", "coordinates": [[2.3431, 48.8865], "..."] },
+                "highlights_count": 52, "google_maps_url": "https://www.google.com/maps/dir/?api=1&..." },
+  "scenic":   { "distance_m": 12156, "duration_s": 8820, "geometry": { "...": "..." }, "highlights_count": 55,
+                "extra_pct": 13.3, "google_maps_url": "...",
+                "highlights": [ { "name": "Pont des Arts", "kind": "bridge", "wikidata": "Q...", "lon": 2.3375, "lat": 48.8583, "along_m": 7937 } ] },
   "scenic_available": true,
+  "detour": 0.2, "style": "balanced",
   "data_version": "2026-12-07",
   "attribution": "© OpenStreetMap contributors"
 }
 ```
-Also: `GET /v1/cities` (supported cities + bbox), `GET /healthz`.
-Errors: JSON `{ "error": { "code": "OUT_OF_AREA", "message": "..." } }`. Codes: `OUT_OF_AREA`, `NO_ROUTE`, `BAD_REQUEST`, `RATE_LIMITED`, `UPSTREAM_ERROR`.
+- Geometry is GeoJSON (MapLibre draws it directly), not an encoded polyline. Switch if response size becomes a problem.
+- `highlights`: named places within 40 m of the scenic route, at most 20, in walking order (`along_m`). Kinds: attraction, viewpoint, bridge, museum, historic, place_of_worship, canal, park, market. Built by the pipeline into `data/<city>/highlights.geojson`.
+- `google_maps_url`: walking directions through the user's stops plus sampled points so Google roughly follows our route (mobile allows only ~3 waypoints, so it is approximate).
+- Cache: in memory, key = coordinates rounded to 3 decimals (~100 m) + detour + style, 24 h TTL, 2,048 entries. Repeat request: ~12 ms.
+
+Also: `GET /v1/cities` (supported cities + bbox), `GET /healthz` (503 if GraphHopper is down).
+Errors: JSON `{ "error": { "code": "OUT_OF_AREA", "message": "..." } }`.
+
+| Code | HTTP | When |
+|---|---|---|
+| `BAD_REQUEST` | 400 | bad coordinates, unknown style, detour out of range, too many stops |
+| `OUT_OF_AREA` | 422 | points not all inside one supported city |
+| `NO_ROUTE` | 422 | no walking connection |
+| `UPSTREAM_ERROR` | 502 / 503 | GraphHopper error / unreachable |
+| `RATE_LIMITED` | 429 | (M6, in Caddy) |
+
+Env vars: `GH_URL` (default `http://localhost:8989`), `CORS_ORIGINS` (default `*`, comma-separated).
 
 ## 7. Data storage
 *Why: be clear about what is stored, so privacy and backups are easy.*

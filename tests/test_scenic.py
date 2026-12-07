@@ -1,7 +1,7 @@
 import json
 
 import shapely
-from shapely.geometry import shape
+from shapely.geometry import Point, shape
 
 from api.scenic import (
     Route,
@@ -57,7 +57,15 @@ def test_clip_keeps_zones_in_ellipse_only():
         {"type": "Feature", "id": "water", "properties": {}, "geometry": json.loads(shapely.to_geojson(far))},
     ]}
     z = Zones(fc, 32631)
-    out = z.clipped([2.335, 48.856], [2.347, 48.856], budget_m=1200)
+    out = z.clipped([[2.335, 48.856], [2.347, 48.856]], budget_m=1200)
     ids = [f["id"] for f in out["features"]]
     assert ids == ["parks"]
     assert shape(out["features"][0]["geometry"]).area > 0
+
+
+def test_reachable_region_covers_every_leg():
+    z = Zones({"type": "FeatureCollection", "features": []}, 32631)
+    pts = [[2.335, 48.856], [2.347, 48.856], [2.347, 48.866]]
+    region = z.reachable(pts, budget_m=2600)
+    for p in pts:
+        assert region.contains(Point(z.to_m(p)))

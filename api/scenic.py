@@ -18,6 +18,7 @@ import asyncio
 import copy
 import json
 import math
+import os
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -32,7 +33,7 @@ from shapely import affinity
 from shapely.geometry import Point, mapping, shape
 
 ROOT = Path(__file__).resolve().parent.parent
-GH_URL = "http://localhost:8989"
+GH_URL = os.environ.get("GH_URL", "http://localhost:8989")
 
 # Candidates, most scenic first: (penalty strength k, distance_influence).
 # Strength k raises every penalty factor p to p**k, so k=3 means "try much harder".
@@ -74,20 +75,41 @@ class Zones:
     def to_m(self, lonlat):
         return self.fwd.transform(*lonlat)
 
-    def clipped(self, a, b, budget_m: float) -> dict:
-        """GeoJSON FeatureCollection of zones inside the detour ellipse of A, B."""
+    def ellipse(self, a, b, major_axis_m: float):
+        """Metric ellipse with foci A, B: every path from A to B no longer than
+        major_axis_m stays inside it."""
         (ax, ay), (bx, by) = self.to_m(a), self.to_m(b)
         c = math.hypot(bx - ax, by - ay) / 2  # focal half-distance
-        semi_major = max(budget_m / 2, c) + ELLIPSE_MARGIN_M
+        semi_major = max(major_axis_m / 2, c) + ELLIPSE_MARGIN_M
         semi_minor = math.sqrt(max(semi_major**2 - c**2, 1.0))
-        ellipse = Point(0, 0).buffer(1, quad_segs=16)
-        ellipse = affinity.scale(ellipse, semi_major, semi_minor)
-        ellipse = affinity.rotate(ellipse, math.atan2(by - ay, bx - ax), use_radians=True)
-        ellipse = affinity.translate(ellipse, (ax + bx) / 2, (ay + by) / 2)
+        e = Point(0, 0).buffer(1, quad_segs=16)
+        e = affinity.scale(e, semi_major, semi_minor)
+        e = affinity.rotate(e, math.atan2(by - ay, bx - ax), use_radians=True)
+        return affinity.translate(e, (ax + bx) / 2, (ay + by) / 2)
 
+    def reachable(self, points: list, budget_m: float):
+        """Area a route through `points` within budget_m can reach.
+
+        Each leg i can be at most budget - (straight-line length of the other
+        legs) long, so it stays in that leg's ellipse. The union is the bound.
+        """
+        straight = [
+            math.dist(self.to_m(p), self.to_m(q)) for p, q in zip(points, points[1:])
+        ]
+        total = sum(straight)
+        return shapely.union_all(
+            [
+                self.ellipse(p, q, budget_m - (total - straight[i]))
+                for i, (p, q) in enumerate(zip(points, points[1:]))
+            ]
+        )
+
+    def clipped(self, points: list, budget_m: float) -> dict:
+        """GeoJSON FeatureCollection of zones a route within budget can reach."""
+        region = self.reachable(points, budget_m)
         features = []
         for zid, g in self.zones.items():
-            part = g.intersection(ellipse)
+            part = g.intersection(region)
             if part.is_empty:
                 continue
             geom = json.loads(json.dumps(mapping(self._tr(part, self.inv))), parse_float=lambda s: round(float(s), 6))
@@ -147,11 +169,11 @@ def _parse(resp: httpx.Response, rank: int | None = None) -> Route:
     return Route(p["distance"], p["time"] / 1000, p["points"]["coordinates"], rank)
 
 
-async def _route(client: httpx.AsyncClient, a, b, custom_model=None, rank=None) -> Route:
-    body = {"points": [a, b], "profile": "foot", "points_encoded": False, "instructions": False}
+async def _route(client: httpx.AsyncClient, points, custom_model=None, rank=None) -> Route:
+    body = {"points": points, "profile": "foot", "points_encoded": False, "instructions": False}
     if custom_model is not None:
         body["custom_model"] = custom_model
-    return _parse(await client.post(f"{GH_URL}/route", json=body), rank)
+    return _parse(await client.post("/route", json=body), rank)
 
 
 def pick_within_budget(candidates: list[Route], budget_m: float) -> Route | None:
@@ -162,16 +184,16 @@ def pick_within_budget(candidates: list[Route], budget_m: float) -> Route | None
 
 async def scenic_route(
     client: httpx.AsyncClient,
-    a: list[float],
-    b: list[float],
+    points: list[list[float]],
     *,
     detour: float,
     zones: Zones,
     style: dict,
 ) -> ScenicResult:
-    shortest = await _route(client, a, b)
+    """Route through `points` ([lon, lat]: start, optional stops, end)."""
+    shortest = await _route(client, points)
     budget = shortest.distance_m * (1 + detour)
-    areas = zones.clipped(a, b, budget)
+    areas = zones.clipped(points, budget)
 
     def model(k, di):
         m = apply_strength(style, k)
@@ -180,6 +202,6 @@ async def scenic_route(
         return drop_missing_areas(m, {f["id"] for f in areas["features"]})
 
     candidates = await asyncio.gather(
-        *(_route(client, a, b, model(k, di), i) for i, (k, di) in enumerate(LADDER))
+        *(_route(client, points, model(k, di), i) for i, (k, di) in enumerate(LADDER))
     )
     return ScenicResult(shortest, pick_within_budget(list(candidates), budget), budget)

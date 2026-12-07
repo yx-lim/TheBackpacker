@@ -15,7 +15,7 @@ import shapely
 import yaml
 from shapely.geometry import LineString
 
-from api.scenic import LADDER, ROOT, load_style, load_zones, scenic_route
+from api.scenic import GH_URL, LADDER, ROOT, load_style, load_zones, scenic_route
 
 
 async def main(city: str, detour: float, style_name: str) -> None:
@@ -31,10 +31,11 @@ async def main(city: str, detour: float, style_name: str) -> None:
 
     print(f"style={style_name}  detour<=+{detour:.0%}  ladder (strength, distance_influence)={LADDER}\n")
     print(f"{'route':40s} {'shortest':>9s} {'scenic':>9s} {'extra':>6s} {'in zones':>14s} {'pick':>10s} {'ms':>5s}")
-    async with httpx.AsyncClient(timeout=30) as client:
+    async with httpx.AsyncClient(base_url=GH_URL, timeout=30) as client:
         for r in golden:
             t0 = time.perf_counter()
-            res = await scenic_route(client, r["from"], r["to"], detour=detour, zones=zones, style=style)
+            points = [r["from"], *r.get("via", []), r["to"]]
+            res = await scenic_route(client, points, detour=detour, zones=zones, style=style)
             ms = (time.perf_counter() - t0) * 1000
             s, sc = res.shortest, res.scenic
             if sc is None:

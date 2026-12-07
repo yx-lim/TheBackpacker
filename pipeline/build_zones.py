@@ -7,7 +7,11 @@ Zones are used as GraphHopper custom-model `areas` (see docs/ARCHITECTURE.md §4
   local      100 m grid cells with the most independent cafés, bakeries, markets, ...
 
 Usage: uv run python -m pipeline.build_zones --city paris
-Output: data/<city>/zones.geojson  (ODbL, derived from OpenStreetMap)
+Also writes named highlights (landmarks, viewpoints, bridges, parks, markets)
+used to tell the user what a route passes.
+
+Output: data/<city>/zones.geojson, data/<city>/highlights.geojson
+        (ODbL, derived from OpenStreetMap)
 """
 
 from __future__ import annotations
@@ -62,6 +66,33 @@ def is_water(tags) -> bool:
     )
 
 
+MIN_HIGHLIGHT_PARK = 10_000  # m²
+
+
+def highlight_kind(tags) -> str | None:
+    """Kind of named highlight, or None. Needs a name."""
+    if "name" not in tags:
+        return None
+    t = tags.get
+    if t("tourism") in {"attraction", "viewpoint", "museum"}:
+        return t("tourism")
+    if t("man_made") == "bridge":
+        return "bridge"
+    if t("historic") in {"monument", "castle", "building", "church", "city_gate"} or (
+        t("historic") and "wikidata" in tags
+    ):
+        return "historic"
+    if t("amenity") == "place_of_worship" and "wikidata" in tags:
+        return "place_of_worship"
+    if t("amenity") == "marketplace":
+        return "market"
+    if t("leisure") in {"park", "garden"}:
+        return "park"
+    if t("waterway") == "canal":
+        return "canal"
+    return None
+
+
 def is_local(tags) -> bool:
     if "brand" in tags or "brand:wikidata" in tags:
         return False
@@ -73,12 +104,22 @@ class Collector(osmium.SimpleHandler):
         super().__init__()
         self.wkb = osmium.geom.WKBFactory()
         self.parks, self.water, self.viewpoints, self.local_pts = [], [], [], []
+        self.highlights = []  # (geometry, props)
+
+    def _highlight(self, tags, geom):
+        kind = highlight_kind(tags)
+        if kind:
+            self.highlights.append(
+                (geom, {"name": tags["name"], "kind": kind, "wikidata": tags.get("wikidata")})
+            )
 
     def _point(self, n):
         return wkb.loads(self.wkb.create_point(n), hex=True)
 
     def node(self, n):
         t = n.tags
+        if "name" in t and highlight_kind(t):
+            self._highlight(t, self._point(n))
         if t.get("tourism") == "viewpoint":
             self.viewpoints.append(self._point(n))
         elif is_local(t):
@@ -88,19 +129,25 @@ class Collector(osmium.SimpleHandler):
         # Linear canals/rivers (the river area itself comes through area()).
         if w.tags.get("waterway") in {"canal", "river"}:
             try:
-                self.water.append(wkb.loads(self.wkb.create_linestring(w), hex=True))
+                line = wkb.loads(self.wkb.create_linestring(w), hex=True)
             except osmium.InvalidLocationError:
-                pass
+                return
+            self.water.append(line)
+            if w.tags.get("waterway") == "canal":
+                self._highlight(w.tags, line)
 
     def area(self, a):
         t = a.tags
         park, water, local = is_park(t), is_water(t), is_local(t)
-        if not (park or water or local):
+        hl = "name" in t and highlight_kind(t) is not None
+        if not (park or water or local or hl):
             return
         try:
             geom = wkb.loads(self.wkb.create_multipolygon(a), hex=True)
         except (RuntimeError, osmium.InvalidLocationError):
             return
+        if hl:
+            self._highlight(t, geom)
         if park:
             self.parks.append(geom)
         elif water:
@@ -175,6 +222,28 @@ def build(city: str) -> Path:
         features.append({"type": "Feature", "id": zid, "properties": {}, "geometry": g})
         n_pts = len(shapely.get_coordinates(geom))
         print(f"{zid:10s} {geom.area / 1e6:6.2f} km²  {n_pts} vertices")
+
+    # Highlights: keep geometry (simplified) so "passes the park" works for big parks.
+    hl_features, seen = [], set()
+    clip_deg = box(min_lon, min_lat, max_lon, max_lat)
+    for geom, props in c.highlights:
+        if not geom.intersects(clip_deg):
+            continue
+        gm = transform(to_m, geom)
+        if props["kind"] == "park" and gm.area < MIN_HIGHLIGHT_PARK:
+            continue
+        key = (props["name"], props["kind"], round(gm.centroid.x, -2), round(gm.centroid.y, -2))
+        if key in seen:
+            continue
+        seen.add(key)
+        g = mapping(transform(to_deg, gm.simplify(SIMPLIFY)))
+        g = json.loads(json.dumps(g), parse_float=lambda s: round(float(s), 6))
+        hl_features.append({"type": "Feature", "properties": props, "geometry": g})
+    hl_out = ROOT / "data" / city / "highlights.geojson"
+    hl_out.parent.mkdir(parents=True, exist_ok=True)
+    hl_out.write_text(json.dumps({"type": "FeatureCollection", "features": hl_features}))
+    kinds = Counter(f["properties"]["kind"] for f in hl_features)
+    print(f"highlights: {len(hl_features)} {dict(kinds)}")
 
     out = ROOT / "data" / city / "zones.geojson"
     out.parent.mkdir(parents=True, exist_ok=True)

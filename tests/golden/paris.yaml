@@ -19,4 +19,7 @@ routes:
   - name: Montparnasse -> Saint-Germain-des-Pres
     from: [2.3211, 48.8412]
     to: [2.3339, 48.8540]
-  # TODO(Nathan): add your 23 November 2026 morning walk (start and destination).
+  - name: Nathan 23 Nov (Sacre-Coeur > Bastille > Arc)
+    from: [2.3431, 48.8865]
+    via: [[2.3692, 48.8532]]
+    to: [2.2950, 48.8738]

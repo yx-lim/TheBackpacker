@@ -29,7 +29,7 @@ Another city: add `cities/<name>.yaml`, then `make run CITY=<name>`
 
 - [x] M1 GraphHopper running for Paris (walking profile, LM for per-request custom models)
 - [x] M2 Scenic zones pipeline + custom model (`make zones`, `make golden`)
-- [ ] M3 Route API (FastAPI)
+- [x] M3 Route API (FastAPI) — `make api`, docs at http://localhost:8000/docs
 - [ ] M4 Web map (MapLibre + Vite)
 - [ ] M5 Golden routes walked and judged
 - [ ] M6 Public repo + deploy (Oracle Cloud Always Free + Cloudflare Pages)

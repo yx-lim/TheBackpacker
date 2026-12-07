@@ -5,7 +5,7 @@ EXTRACT_URL := $(shell awk '/^extract_url:/{print $$2}' cities/$(CITY).yaml)
 BBOX := $(shell awk '/^bbox:/{print $$2}' cities/$(CITY).yaml)
 JAVA_OPTS ?= -Xmx2g
 
-.PHONY: help data graphhopper run clean-graph test-route zones golden test
+.PHONY: help data graphhopper run clean-graph test-route zones golden test api
 
 help:
 	@echo "make data         download + clip OSM extract for CITY=$(CITY)"
@@ -14,6 +14,7 @@ help:
 	@echo "make test-route   ask for one walking route (Gare de Lyon -> Louvre)"
 	@echo "make zones        build scenic zones (data/$(CITY)/zones.geojson)"
 	@echo "make golden       compare shortest vs scenic on golden routes (needs make run)"
+	@echo "make api          start the Route API on :8000 (needs make run)"
 	@echo "make test         unit tests"
 	@echo "make clean-graph  delete the built graph (rebuild on next run)"
 
@@ -42,7 +43,7 @@ test-route:
 	curl -s "http://localhost:8989/route?point=48.8443,2.3744&point=48.8606,2.3376&profile=foot&points_encoded=false" \
 	  | python3 -c "import sys,json;p=json.load(sys.stdin)['paths'][0];print(f\"{p['distance']:.0f} m, {p['time']/60000:.1f} min\")"
 
-data/$(CITY)/zones.geojson: data/$(CITY).osm.pbf pipeline/build_zones.py
+data/$(CITY)/zones.geojson data/$(CITY)/highlights.geojson &: data/$(CITY).osm.pbf pipeline/build_zones.py
 	uv run python -m pipeline.build_zones --city $(CITY)
 
 zones: data/$(CITY)/zones.geojson
@@ -52,3 +53,6 @@ golden: zones
 
 test:
 	uv run pytest -q
+
+api:
+	uv run uvicorn api.app:app --reload --port 8000
