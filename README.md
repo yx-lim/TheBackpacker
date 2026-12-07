@@ -15,7 +15,12 @@ Needs: Java 17+ (21 recommended), `osmium-tool` (`brew install osmium-tool`), `c
 make data         # download Île-de-France extract, clip to Paris (~57 MB)
 make run          # build the walking graph on first run (~20 s), serve on :8989
 make test-route   # Gare de Lyon -> Louvre, shortest walking route
+make zones        # build scenic zones from the map (~15 s)
+make golden       # shortest vs scenic on the golden routes (DETOUR=0.1 to change)
+make test         # unit tests
 ```
+
+Python deps: [uv](https://docs.astral.sh/uv/) (`uv sync`).
 
 Another city: add `cities/<name>.yaml`, then `make run CITY=<name>`
 (and set `datareader.file` / `graph.location` in `config/graphhopper.yml`).
@@ -23,7 +28,7 @@ Another city: add `cities/<name>.yaml`, then `make run CITY=<name>`
 ## Status
 
 - [x] M1 GraphHopper running for Paris (walking profile, LM for per-request custom models)
-- [ ] M2 Scenic zones pipeline + custom model
+- [x] M2 Scenic zones pipeline + custom model (`make zones`, `make golden`)
 - [ ] M3 Route API (FastAPI)
 - [ ] M4 Web map (MapLibre + Vite)
 - [ ] M5 Golden routes walked and judged

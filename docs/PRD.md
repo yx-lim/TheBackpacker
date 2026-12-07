@@ -161,7 +161,7 @@ How measured: privacy-friendly counts only (see §7). ❓ analytics tool.
 
 - [ ] M0: repo, licence, README, PRD + architecture docs
 - [x] M1: GraphHopper running for Paris (local Java, foot profile) — 2026-12-07: graph ~20 s build, ~570 MB RAM, custom-model request 89 ms
-- [ ] M2: zone GeoJSON pipeline + scenic custom model; detour cap working
+- [x] M2: zone GeoJSON pipeline + scenic custom model; detour cap working — 2026-12-07: 6 golden routes, all within +20%, scenic share 34–95% vs 22–58% for shortest, 57–435 ms
 - [ ] M3: API endpoint `/v1/route`
 - [ ] M4: web map page (MapLibre) with two routes + slider
 - [ ] M5: walk 3 golden routes in Paris (incl. the 23 November one) and judge them

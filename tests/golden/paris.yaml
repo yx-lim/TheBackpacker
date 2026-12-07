@@ -1,0 +1,22 @@
+# Golden routes: fixed A -> B walks used to judge scenic quality after each change.
+# Coordinates are [lon, lat].
+routes:
+  - name: Gare de Lyon -> Louvre
+    from: [2.3744, 48.8443]
+    to: [2.3376, 48.8606]
+  - name: Notre-Dame -> Eiffel Tower
+    from: [2.3499, 48.8530]
+    to: [2.2945, 48.8584]
+  - name: Gare du Nord -> Republique
+    from: [2.3553, 48.8809]
+    to: [2.3632, 48.8675]
+  - name: Bastille -> Pantheon
+    from: [2.3692, 48.8532]
+    to: [2.3462, 48.8462]
+  - name: Arc de Triomphe -> Opera Garnier
+    from: [2.2950, 48.8738]
+    to: [2.3316, 48.8720]
+  - name: Montparnasse -> Saint-Germain-des-Pres
+    from: [2.3211, 48.8412]
+    to: [2.3339, 48.8540]
+  # TODO(Nathan): add your 23 November 2026 morning walk (start and destination).

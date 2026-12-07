@@ -51,8 +51,8 @@
 1. Browser → `GET /v1/route?from=lat,lon&to=lat,lon&detour=0.2&style=balanced`
 2. API checks both points are inside a supported city's bounding box.
 3. API → GraphHopper: shortest route (plain `foot`). Length = L.
-4. API → GraphHopper: scenic route with custom model (zones as `areas`, style weights).
-5. If scenic length > (1+d)·L: raise `distance_influence` and retry (max 3 tries); if still too long, return shortest with `"scenic_available": false`.
+4. API clips the zones to the **detour ellipse** (foci A and B, major axis (1+d)·L): no route within budget can leave it, and smaller polygons make GraphHopper much faster (all of Paris: 350–500 ms per request; clipped: ~60–400 ms for the whole request).
+5. API → GraphHopper, **in parallel**, one request per ladder step `(strength k, distance_influence)` = (3,0), (2,0), (1,0), (1,30). Strength k raises every penalty factor to the power k. The most scenic candidate within (1+d)·L wins; if none fits, return shortest with `"scenic_available": false`. Rules for zones missing from the ellipse are dropped (GraphHopper rejects unknown areas).
 6. API computes highlights near the route; caches; returns both routes.
 
 **v2 (landmark waypoints)**: between steps 3 and 4:
@@ -67,7 +67,9 @@
 - **Penalise, don't reward.** Costs work best when everything is ≤ 1 priority: ordinary streets get `multiply_by: 0.6`, scenic zones keep `1.0`, main roads `0.3`. The relative difference is what matters.
 - `distance_influence` controls "how far are you willing to go for prettiness"; the API tunes it to meet the detour cap.
 - Zones are passed as GeoJSON `areas`, referenced as `in_<zone_id>` in conditions.
-- Style presets = different multipliers (JSON files in `config/styles/`).
+- Style presets = different multipliers (JSON files in `config/styles/`); `balanced.json` exists.
+- **Strength ladder:** the same style is sent at several strengths (factors raised to the power k) so long trips and short trips both use the detour budget sensibly.
+- **Why not load zones into GraphHopper at import?** `custom_areas.directory` only exposes areas to Java tag parsers, so it needs a Java plugin. That is the v3 per-street-score path (ADR-005).
 
 Example sketch (v1), written as penalties only:
 ```json
@@ -179,7 +181,7 @@ No database is needed for v1.
 | ~100,000 | ~50 req/s | Bigger VPS or 2 API instances + Redis; self-host Nominatim/Photon; tile provider limits |
 | 1M+ / many cities | — | Several GraphHopper nodes (one per region), load balancer; consider Valhalla for memory |
 
-**Latency budget (v1):** validation 5 ms + shortest 30 ms + scenic 100–300 ms (+ retries) + highlights 20 ms. Measure with k6.
+**Latency budget (v1):** validation 5 ms + shortest 30 ms + clipping ~10 ms + 4 parallel scenic requests 50–400 ms + highlights 20 ms. **Measured 2026-12-07 on a laptop (M-series, 16 GB): 57–435 ms per golden route.** Load-test with k6 before launch: 4 GraphHopper requests per user request means ~20 GraphHopper req/s at peak.
 
 ## 12. Testing strategy
 *Why: "is the route pretty?" can't be unit-tested, so mix kinds of tests.*
