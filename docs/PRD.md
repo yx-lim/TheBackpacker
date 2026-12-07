@@ -164,7 +164,11 @@ How measured: privacy-friendly counts only (see §7). ❓ analytics tool.
 - [x] M2: zone GeoJSON pipeline + scenic custom model; detour cap working — 2026-12-07: 6 golden routes, all within +20%, scenic share 34–95% vs 22–58% for shortest, 57–435 ms
 - [x] M3: API endpoint `/v1/route` — 2026-12-07: stops, highlights, Google Maps link, cache, error codes; 15 tests. Nathan's 23 Nov walk: +13%, 48% → 85% in scenic zones, 0.9 s
 - [x] M4: web map page (MapLibre) with two routes + slider — 2026-12-07: search, map taps, draggable pins, stops, slider, route cards, places list, Google Maps link, share link, night warning; checked on desktop + phone screenshots and 14 automated click-through checks
-- [ ] M5: walk 3 golden routes in Paris (incl. the 23 November one) and judge them
+- [ ] M5: walk 3 golden routes in Paris (incl. the 23 November one) and judge them — **kit ready 2026-12-07** (`make review` → `docs/review/`); **waiting for Nathan's scores**.
+  - Finding 1: Paris maps most pavements as separate footways, so the busy-road penalty via `road_class` barely worked (Arc → Opéra shortest = 92% footway). Fixed with a `busy` penalty zone (10 m around trunk/primary/secondary roads). Busy-road share of scenic routes now 3–22% vs 9–84% for shortest.
+  - Finding 2: a 15 m busy zone also swallowed the Seine's lower riverside paths (Notre-Dame → Eiffel fell from 95% to 60% scenic); 10 m + softer penalty restored 95%.
+  - Finding 3: with the busy penalty, some trips had no candidate within budget; added a gentle fallback setting (strength 0.5).
+  - Open: Gare du Nord → République now barely detours (+2%; was +16% along the canal). Nathan's 23 Nov walk takes ~1.7 s (target p95 < 1.5 s).
 - [ ] M6: public repo + deploy
 
 ## 13. Open-source project setup

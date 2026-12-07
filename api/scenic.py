@@ -20,7 +20,7 @@ import json
 import math
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -36,8 +36,10 @@ ROOT = Path(__file__).resolve().parent.parent
 GH_URL = os.environ.get("GH_URL", "http://localhost:8989")
 
 # Candidates, most scenic first: (penalty strength k, distance_influence).
-# Strength k raises every penalty factor p to p**k, so k=3 means "try much harder".
-LADDER: tuple[tuple[float, float], ...] = ((3, 0), (2, 0), (1, 0), (1, 30))
+# Strength k raises every penalty factor p to p**k, so k=3 means "try much harder"
+# and k=0.5 is a gentle fallback for trips where even k=1 is over budget.
+LADDER: tuple[tuple[float, float], ...] = ((3, 0), (2, 0), (1, 0), (1, 30), (0.5, 60))
+SCENIC_ZONES = ("parks", "water", "viewpoint", "local")
 ELLIPSE_MARGIN_M = 150  # small safety margin around the ellipse
 
 
@@ -47,6 +49,8 @@ class Route:
     duration_s: float
     coordinates: list[list[float]]  # [lon, lat]
     rank: int | None = None  # index in LADDER; lower = more scenic
+    # GraphHopper path details: [[from_index, to_index, road_class], ...]
+    road_class: list = field(default_factory=list)
 
 
 @dataclass
@@ -166,11 +170,13 @@ def drop_missing_areas(model: dict, area_ids: set[str]) -> dict:
 def _parse(resp: httpx.Response, rank: int | None = None) -> Route:
     resp.raise_for_status()
     p = resp.json()["paths"][0]
-    return Route(p["distance"], p["time"] / 1000, p["points"]["coordinates"], rank)
+    details = p.get("details", {}).get("road_class", [])
+    return Route(p["distance"], p["time"] / 1000, p["points"]["coordinates"], rank, details)
 
 
 async def _route(client: httpx.AsyncClient, points, custom_model=None, rank=None) -> Route:
-    body = {"points": points, "profile": "foot", "points_encoded": False, "instructions": False}
+    body = {"points": points, "profile": "foot", "points_encoded": False, "instructions": False,
+            "details": ["road_class"]}
     if custom_model is not None:
         body["custom_model"] = custom_model
     return _parse(await client.post("/route", json=body), rank)

@@ -52,7 +52,7 @@
 2. API checks both points are inside a supported city's bounding box.
 3. API → GraphHopper: shortest route (plain `foot`). Length = L.
 4. API clips the zones to the **detour ellipse** (foci A and B, major axis (1+d)·L): no route within budget can leave it, and smaller polygons make GraphHopper much faster (all of Paris: 350–500 ms per request; clipped: ~60–400 ms for the whole request).
-5. API → GraphHopper, **in parallel**, one request per ladder step `(strength k, distance_influence)` = (3,0), (2,0), (1,0), (1,30). Strength k raises every penalty factor to the power k. The most scenic candidate within (1+d)·L wins; if none fits, return shortest with `"scenic_available": false`. Rules for zones missing from the ellipse are dropped (GraphHopper rejects unknown areas).
+5. API → GraphHopper, **in parallel**, one request per ladder step `(strength k, distance_influence)` = (3,0), (2,0), (1,0), (1,30), (0.5,60) — the last is a gentle fallback. Strength k raises every penalty factor to the power k. The most scenic candidate within (1+d)·L wins; if none fits, return shortest with `"scenic_available": false`. Rules for zones missing from the ellipse are dropped (GraphHopper rejects unknown areas).
 6. API computes highlights near the route; caches; returns both routes.
 
 **v2 (landmark waypoints)**: between steps 3 and 4:
@@ -91,7 +91,8 @@ Example sketch (v1), written as penalties only:
 |---|---|---|
 | 1. Download | Geofabrik `ile-de-france-latest.osm.pbf` | raw extract + date |
 | 2. Clip | city bounding polygon | `paris.osm.pbf` |
-| 3. Zones | parks, water, riverbanks, pedestrian streets, historic areas; local-shop density grid (H3 or 100 m cells) | `zones.geojson` (simplified, buffered ~20 m) |
+| 3. Zones | parks (+15 m), water/riverbanks (+40 m), viewpoints (+60 m), independent-shop density (100 m cells, top 15%), **busy** penalty zone (10 m around trunk/primary/secondary; needed because pavements are mapped as separate footways) | `zones.geojson` |
+| 3b. Highlights | named attractions, viewpoints, museums, bridges, historic sites, places of worship with Wikidata, markets, parks ≥1 ha, canals | `highlights.geojson` |
 | 4. Landmarks (v2) | OSM POIs with `wikidata` → Wikidata → page views (last 12 months) | `landmarks.json` (id, name, type, lat/lon, fame score) |
 | 5. Graph build | `paris.osm.pbf` | GraphHopper graph folder |
 | 6. Validate | golden routes | pass/fail report |
@@ -265,6 +266,8 @@ gmap/
 - **More slack doesn't always mean a more scenic route.** The strongest setting tried is strength 3; when that already fits within 20%, raising the detour to 50% changes nothing. v2: add stronger settings, or search the strength until the budget is used.
 - Highlight dots for large areas (parks, squares) sit at the area's inner point, which can be off the route line.
 - Google Maps links only roughly follow the scenic route (about 3 waypoints).
+- Long multi-stop trips are slow: Nathan's 10.7 km walk takes ~1.7 s (5 parallel requests with clipped zones). v2 options: try strong settings first and stop early, cache per leg, or the Java plugin (zones at import).
+- Review kit: `make review` writes `docs/review/<date>-<city>-golden-review.md` (numbers, automatic checks, Street View links where routes differ, score sheet).
 
 ## 16. Open questions
 1. ~~API language~~ → Python (FastAPI) ✅

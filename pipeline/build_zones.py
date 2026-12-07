@@ -5,6 +5,9 @@ Zones are used as GraphHopper custom-model `areas` (see docs/ARCHITECTURE.md §4
   water      rivers, canals, lakes (buffered so the riverside quais count)
   viewpoint  tourism=viewpoint (buffered)
   local      100 m grid cells with the most independent cafés, bakeries, markets, ...
+  busy       10 m either side of trunk/primary/secondary roads (a PENALTY zone).
+             Needed because Paris maps most pavements as separate footways, so
+             road_class alone can't tell a pavement on a boulevard from a quiet path.
 
 Usage: uv run python -m pipeline.build_zones --city paris
 Also writes named highlights (landmarks, viewpoints, bridges, parks, markets)
@@ -40,6 +43,8 @@ LOCAL_CELL = 100
 LOCAL_TOP_SHARE = 0.15  # keep the densest 15% of non-empty cells
 MIN_PARK_AREA = 2_000  # m², ignore tiny lawns
 SIMPLIFY = 5  # m
+BUSY_BUFFER = 10
+BUSY_HIGHWAYS = {"trunk", "trunk_link", "primary", "primary_link", "secondary", "secondary_link"}
 
 # Independent "local life" POIs (only counted when they have no brand tag).
 LOCAL_AMENITY = {"cafe", "bar", "pub", "restaurant", "ice_cream", "marketplace"}
@@ -104,6 +109,7 @@ class Collector(osmium.SimpleHandler):
         super().__init__()
         self.wkb = osmium.geom.WKBFactory()
         self.parks, self.water, self.viewpoints, self.local_pts = [], [], [], []
+        self.busy = []
         self.highlights = []  # (geometry, props)
 
     def _highlight(self, tags, geom):
@@ -126,6 +132,11 @@ class Collector(osmium.SimpleHandler):
             self.local_pts.append(self._point(n))
 
     def way(self, w):
+        if w.tags.get("highway") in BUSY_HIGHWAYS and w.tags.get("tunnel") not in {"yes", "building_passage"}:
+            try:
+                self.busy.append(wkb.loads(self.wkb.create_linestring(w), hex=True))
+            except osmium.InvalidLocationError:
+                pass
         # Linear canals/rivers (the river area itself comes through area()).
         if w.tags.get("waterway") in {"canal", "river"}:
             try:
@@ -195,6 +206,7 @@ def build(city: str) -> Path:
         "parks": prep(c.parks, PARK_BUFFER, MIN_PARK_AREA),
         "water": prep(c.water, WATER_BUFFER),
         "viewpoint": prep(c.viewpoints, VIEWPOINT_BUFFER),
+        "busy": prep(c.busy, BUSY_BUFFER),
     }
 
     # Local life: count independent POIs per grid cell, keep the densest cells.

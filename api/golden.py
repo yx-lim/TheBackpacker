@@ -15,14 +15,14 @@ import shapely
 import yaml
 from shapely.geometry import LineString
 
-from api.scenic import GH_URL, LADDER, ROOT, load_style, load_zones, scenic_route
+from api.scenic import GH_URL, LADDER, ROOT, SCENIC_ZONES, load_style, load_zones, scenic_route
 
 
 async def main(city: str, detour: float, style_name: str) -> None:
     zones = load_zones(city)
     style = load_style(style_name)
     golden = yaml.safe_load((ROOT / "tests" / "golden" / f"{city}.yaml").read_text())["routes"]
-    union = shapely.union_all(list(zones.zones.values()))
+    union = shapely.union_all([g for k, g in zones.zones.items() if k in SCENIC_ZONES])
     shapely.prepare(union)
 
     def share(coords) -> float:

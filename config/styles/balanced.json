@@ -1,12 +1,37 @@
 {
   "_comment": "Balanced scenic style. GraphHopper priority must stay <= 1, so every rule is a penalty for NOT being somewhere nice. Merged with the foot profile's own model.",
   "priority": [
-    { "if": "!in_water", "multiply_by": "0.75" },
-    { "if": "!in_parks", "multiply_by": "0.8" },
-    { "if": "!in_local", "multiply_by": "0.85" },
-    { "if": "!in_viewpoint", "multiply_by": "0.95" },
-    { "if": "road_class != PEDESTRIAN", "multiply_by": "0.9" },
-    { "if": "road_class == TRUNK || road_class == PRIMARY", "multiply_by": "0.5" },
-    { "else_if": "road_class == SECONDARY", "multiply_by": "0.7" }
+    {
+      "if": "!in_water",
+      "multiply_by": "0.75"
+    },
+    {
+      "if": "!in_parks",
+      "multiply_by": "0.8"
+    },
+    {
+      "if": "!in_local",
+      "multiply_by": "0.85"
+    },
+    {
+      "if": "!in_viewpoint",
+      "multiply_by": "0.95"
+    },
+    {
+      "if": "road_class != PEDESTRIAN",
+      "multiply_by": "0.9"
+    },
+    {
+      "if": "in_busy",
+      "multiply_by": "0.75"
+    },
+    {
+      "if": "road_class == TRUNK || road_class == PRIMARY",
+      "multiply_by": "0.5"
+    },
+    {
+      "else_if": "road_class == SECONDARY",
+      "multiply_by": "0.7"
+    }
   ]
 }

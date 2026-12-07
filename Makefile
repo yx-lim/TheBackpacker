@@ -16,6 +16,7 @@ help:
 	@echo "make golden       compare shortest vs scenic on golden routes (needs make run)"
 	@echo "make api          start the Route API on :8000 (needs make run)"
 	@echo "make web          start the map page on :5173 (needs make api)"
+	@echo "make review       write the golden-route review kit (docs/review/)"
 	@echo "make test         unit tests"
 	@echo "make clean-graph  delete the built graph (rebuild on next run)"
 
@@ -60,3 +61,6 @@ api:
 
 web:
 	cd web && npm install --silent && npx vite --port 5173
+
+review: zones
+	uv run python -m api.review --city $(CITY) --detour $(or $(DETOUR),0.2)
