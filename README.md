@@ -1,0 +1,35 @@
+# TheBackpacker
+
+Scenic walking routes for first-time visitors: see a city's iconic sights, best
+views and local life, with only a small detour. Open source (MIT), built on
+OpenStreetMap and GraphHopper. Paris first.
+
+- Product requirements: [docs/PRD.md](docs/PRD.md)
+- Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+
+## Quick start (local)
+
+Needs: Java 17+ (21 recommended), `osmium-tool` (`brew install osmium-tool`), `curl`, `make`.
+
+```sh
+make data         # download Île-de-France extract, clip to Paris (~57 MB)
+make run          # build the walking graph on first run (~20 s), serve on :8989
+make test-route   # Gare de Lyon -> Louvre, shortest walking route
+```
+
+Another city: add `cities/<name>.yaml`, then `make run CITY=<name>`
+(and set `datareader.file` / `graph.location` in `config/graphhopper.yml`).
+
+## Status
+
+- [x] M1 GraphHopper running for Paris (walking profile, LM for per-request custom models)
+- [ ] M2 Scenic zones pipeline + custom model
+- [ ] M3 Route API (FastAPI)
+- [ ] M4 Web map (MapLibre + Vite)
+- [ ] M5 Golden routes walked and judged
+- [ ] M6 Public repo + deploy (Oracle Cloud Always Free + Cloudflare Pages)
+
+## Licences
+
+Code: MIT ([LICENSE](LICENSE)). Map data © OpenStreetMap contributors, ODbL
+([DATA_LICENSE.md](DATA_LICENSE.md)).

@@ -1,0 +1,249 @@
+# System architecture — TheBackpacker
+
+| Field | Value |
+|---|---|
+| Status | Draft v0.2 |
+| Last updated | 2026-12-07 |
+| Related | [PRD.md](PRD.md) |
+
+> **How to use this doc.** Each section is something a system architecture document needs. `❓ TBD` items are collected in §16. The *Why* line reminds you why the section exists.
+
+---
+
+## 1. Context (who talks to what)
+*Why: the one-picture overview. Shows system boundaries and every outside dependency.*
+
+```
+               ┌──────────────┐
+  Tourist ───▶ │  Web app     │──── map tiles ───▶ OpenFreeMap / Protomaps
+  (browser)    │ (MapLibre)   │──── search ──────▶ Nominatim / Photon
+               └──────┬───────┘
+                      │ HTTPS /v1/route
+               ┌──────▼───────┐        ┌───────────────────┐
+               │ Route API    │──────▶ │ GraphHopper       │
+               │ (our code)   │        │ (foot, Paris)     │
+               └──────┬───────┘        └─────────▲─────────┘
+                      │ reads                    │ graph + zones
+               ┌──────▼─────────────────────────┴──┐
+               │ Data pipeline (offline, weekly)   │◀── Geofabrik OSM extract
+               │ zones.geojson, landmarks.json     │◀── Wikidata + page views
+               └───────────────────────────────────┘
+```
+
+## 2. Components and responsibilities
+*Why: each box gets one clear job, so you know where new code belongs.*
+
+| Component | Job | Tech | Status |
+|---|---|---|---|
+| **Data pipeline** | Download OSM extract; build scenic zones (GeoJSON) and scored landmarks; per-street scores in v3 | Python, `osmium`/`pyosmium`, `shapely`, `geopandas` | ✅ |
+| **Routing engine** | Shortest and custom-cost paths; shortest-path tree (`/spt`) for the detour ellipse | GraphHopper (Docker), `foot` profile, LM preparation enabled so custom models per request are fast | ✅ |
+| **Route API** | Public API. Validates input, calls GraphHopper, enforces the detour cap, picks landmark waypoints (v2), builds explanation, caches | Python 3.12+, FastAPI, `httpx` (async calls to GraphHopper), `pydantic` | ✅ |
+| **Web app** | Map, search, two routes, slider, styles, highlights, "Open in Google Maps" | v1: MapLibre GL JS + Vite + TypeScript, no framework. **v2: migrate to React** (ADR-007) | ✅ |
+| **Cache** | Repeat routes, landmark lookups | In-memory LRU (v1) → Redis (if >1 API instance) | ✅ |
+| **Reverse proxy** | TLS, rate limiting, compression | Caddy | ✅ suggestion |
+
+**Rule:** the frontend never calls GraphHopper directly. Only the Route API does. This keeps the engine replaceable (ADR-003).
+
+## 3. Request flow
+*Why: walks through one request end to end; this is where latency and failures show up.*
+
+**v1 (zones only)**
+1. Browser → `GET /v1/route?from=lat,lon&to=lat,lon&detour=0.2&style=balanced`
+2. API checks both points are inside a supported city's bounding box.
+3. API → GraphHopper: shortest route (plain `foot`). Length = L.
+4. API → GraphHopper: scenic route with custom model (zones as `areas`, style weights).
+5. If scenic length > (1+d)·L: raise `distance_influence` and retry (max 3 tries); if still too long, return shortest with `"scenic_available": false`.
+6. API computes highlights near the route; caches; returns both routes.
+
+**v2 (landmark waypoints)**: between steps 3 and 4:
+- 3a. GraphHopper `/spt` from A and from B (distance limit (1+d)·L) → distances to each candidate landmark P.
+- 3b. Keep P with `dist(A,P) + dist(P,B) ≤ (1+d)·L` (the detour ellipse).
+- 3c. Greedy: pick the best value-per-extra-metre landmark; insert in order along A→B; repeat while within budget (max 3 waypoints).
+- 4. Route A → P1 → … → B with the scenic custom model; check total ≤ budget, else drop the lowest-value waypoint and retry.
+
+## 4. Scenic cost model in GraphHopper
+*Why: the core logic. Write down exactly how scores turn into costs.*
+
+- **Penalise, don't reward.** Costs work best when everything is ≤ 1 priority: ordinary streets get `multiply_by: 0.6`, scenic zones keep `1.0`, main roads `0.3`. The relative difference is what matters.
+- `distance_influence` controls "how far are you willing to go for prettiness"; the API tunes it to meet the detour cap.
+- Zones are passed as GeoJSON `areas`, referenced as `in_<zone_id>` in conditions.
+- Style presets = different multipliers (JSON files in `config/styles/`).
+
+Example sketch (v1), written as penalties only:
+```json
+{
+  "distance_influence": 30,
+  "priority": [
+    { "if": "!(in_parks || in_riverbank || in_pedestrian)", "multiply_by": "0.6" },
+    { "if": "road_class == PRIMARY || road_class == TRUNK", "multiply_by": "0.5" }
+  ],
+  "areas": { "type": "FeatureCollection", "features": [ "..." ] }
+}
+```
+> ✅ Checked 2026-12-07 (GraphHopper 11.1 docs, `docs/core/custom-models.md`): default priority is 1 and the docs say to **decrease the priority of everything else** to prefer something. So all style weights are penalties ≤ 1. This also keeps per-request custom models compatible with LM (landmark) speed-up.
+
+## 5. Data pipeline
+*Why: most of the product's quality comes from here; it must be repeatable.*
+
+| Step | Input | Output |
+|---|---|---|
+| 1. Download | Geofabrik `ile-de-france-latest.osm.pbf` | raw extract + date |
+| 2. Clip | city bounding polygon | `paris.osm.pbf` |
+| 3. Zones | parks, water, riverbanks, pedestrian streets, historic areas; local-shop density grid (H3 or 100 m cells) | `zones.geojson` (simplified, buffered ~20 m) |
+| 4. Landmarks (v2) | OSM POIs with `wikidata` → Wikidata → page views (last 12 months) | `landmarks.json` (id, name, type, lat/lon, fame score) |
+| 5. Graph build | `paris.osm.pbf` | GraphHopper graph folder |
+| 6. Validate | golden routes | pass/fail report |
+
+- **Reproducible:** one command per city: `make city CITY=paris`. City settings in `cities/paris.yaml` (bbox, extract URL, language).
+- **Schedule:** weekly rebuild (OSM changes constantly). Build into a new folder, run golden-route checks, then switch (blue/green). Keep the previous build for rollback.
+- **Licence:** outputs are ODbL; publish them with a `DATA_LICENSE.md` notice.
+
+## 6. API contract
+*Why: the frontend, other developers and tests all depend on it. Version it from day one.*
+
+`GET /v1/route`
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `from`, `to` | `lat,lon` | required | must be inside a supported city |
+| `detour` | float 0–0.5 | 0.2 | |
+| `style` | `iconic` \| `local` \| `balanced` | `balanced` | v2 |
+| `step_free` | bool | false | ❓ v1/v2 |
+
+Response (shape):
+```json
+{
+  "city": "paris",
+  "shortest": { "distance_m": 2100, "duration_s": 1580, "geometry": "<encoded polyline>" },
+  "scenic":   { "distance_m": 2460, "duration_s": 1850, "geometry": "...",
+                "extra_pct": 17, "highlights": [ { "name": "Pont des Arts", "type": "bridge", "lat": 0, "lon": 0 } ] },
+  "scenic_available": true,
+  "data_version": "2026-12-07",
+  "attribution": "© OpenStreetMap contributors"
+}
+```
+Also: `GET /v1/cities` (supported cities + bbox), `GET /healthz`.
+Errors: JSON `{ "error": { "code": "OUT_OF_AREA", "message": "..." } }`. Codes: `OUT_OF_AREA`, `NO_ROUTE`, `BAD_REQUEST`, `RATE_LIMITED`, `UPSTREAM_ERROR`.
+
+## 7. Data storage
+*Why: be clear about what is stored, so privacy and backups are easy.*
+
+| Data | Where | Personal data? |
+|---|---|---|
+| Graph, zones, landmarks | Files on disk, rebuilt weekly | No |
+| Route cache | Memory / Redis, TTL 24 h, keys from coords rounded to ~50 m | No (rounded) |
+| Logs | stdout → file, 14-day retention, coordinates dropped or rounded | No |
+| Feedback (v3) | SQLite/Postgres: route hash, 👍/👎, style, detour; no IP | No |
+
+No database is needed for v1.
+
+## 8. Deployment and environments
+*Why: where it runs, how it gets there, and what it costs.*
+
+- **Environments:** local (Docker Compose) → production. Staging ❓ (probably not needed for v1).
+- **Production v1 (free):** ✅ **Oracle Cloud Always Free** Arm server (up to 4 CPUs / 24 GB RAM). Caveats: free capacity can be unavailable in busy regions; Oracle may reclaim idle free servers; card needed at sign-up. Verify current terms before signing up.
+  - Fallback if Oracle fails: Hetzner or OVH VPS (~€10–20/month). Same Docker Compose, about an hour to move.
+  - ⏰ **At the start of v2: re-decide hosting for the routing engine and API** (options: Oracle free, Hetzner/OVH VPS, Fly.io/Render, AWS/GCP/Azure, Kubernetes, GraphHopper hosted API — see the 2026-12-07 comparison in the PRD decision log).
+  - `docker compose`: `graphhopper`, `api`, `caddy`.
+  - Frontend: ✅ **Cloudflare Pages** (free).
+  - Map tiles: OpenFreeMap (free). Geocoding: public Nominatim (≤1 req/s), Photon on the same server if traffic grows.
+  - Local development: GraphHopper jar on Java 21 directly (Docker not needed locally).
+- **Domain + TLS:** ❓ domain name; Caddy handles certificates automatically.
+- **CI/CD:** GitHub Actions: tests + lint on pull requests; build and push Docker images on `main`; deploy by SSH or a manual step.
+- **Secrets:** none required for v1 (all open data). Keep `.env` out of git anyway.
+
+## 9. Security and abuse
+*Why: a public free API will be scraped; plan for it.*
+
+- Rate limit per IP in Caddy or the API (e.g. 30 requests/min).
+- Validate everything: coordinate ranges, detour bounds, supported city.
+- CORS: only the official frontend + documented public use. ❓ allow all for open use?
+- GraphHopper is **not** exposed to the internet (internal network only).
+- Dependency updates: Dependabot.
+- No user data stored → small attack surface.
+
+## 10. Observability
+*Why: so you find out it's broken before users tell you.*
+
+- **Health:** `/healthz` checks the API and GraphHopper; free uptime monitor (e.g. UptimeRobot, Better Stack).
+- **Metrics:** request count, p50/p95 latency, error rate, cache hit rate, `scenic_available=false` rate.
+- **Logs:** structured JSON, request ID.
+- **Product analytics:** ❓ none / Plausible / Umami (privacy-friendly).
+
+## 11. Performance and scaling plan
+*Why: know in advance what you'll change at each growth stage, and don't build for it early.*
+
+| Users | Load | Setup |
+|---|---|---|
+| ≤10,000 | ~5 req/s peak | 1 VPS, in-memory cache |
+| ~100,000 | ~50 req/s | Bigger VPS or 2 API instances + Redis; self-host Nominatim/Photon; tile provider limits |
+| 1M+ / many cities | — | Several GraphHopper nodes (one per region), load balancer; consider Valhalla for memory |
+
+**Latency budget (v1):** validation 5 ms + shortest 30 ms + scenic 100–300 ms (+ retries) + highlights 20 ms. Measure with k6.
+
+## 12. Testing strategy
+*Why: "is the route pretty?" can't be unit-tested, so mix kinds of tests.*
+
+- **Unit:** zone building, detour-cap logic, waypoint greedy selection, API validation.
+- **Golden routes:** fixed A→B pairs in Paris with expectations ("must pass the Seine", "≤ +20%"). Include the 23 November 2026 walk.
+- **Property tests:** for random A, B: scenic ≤ (1+d)·shortest, always.
+- **Load test:** k6 at 10× expected peak.
+- **Human check:** walk or look at the golden routes after each scoring change.
+
+## 13. Repository structure
+*Why: newcomers (and future you) find things fast.*
+
+```
+gmap/
+├── api/                 # Route API
+├── web/                 # Frontend (MapLibre)
+├── pipeline/            # OSM → zones, landmarks
+├── config/
+│   ├── styles/          # iconic.json, local.json, balanced.json
+│   └── graphhopper.yml
+├── cities/paris.yaml
+├── tests/golden/        # golden route cases
+├── docs/                # PRD, ARCHITECTURE, adr/, add-a-city.md
+├── docker-compose.yml
+├── Makefile
+├── LICENSE  DATA_LICENSE.md  README.md  CONTRIBUTING.md
+```
+
+## 14. Architecture decision records (ADRs)
+*Why: you will forget why you chose X; ADRs remember for you.*
+
+| ADR | Decision | Status |
+|---|---|---|
+| 001 | OpenStreetMap as the only map data source | Accepted |
+| 002 | GraphHopper as the routing engine | Accepted |
+| 003 | Frontend never calls the engine; our API wraps it | Accepted |
+| 004 | Scenic scores computed in our pipeline, not inside the engine | Accepted |
+| 005 | v1 uses zone-based custom models; per-street scores later | Accepted |
+| 006 | API in Python (FastAPI) | Accepted |
+| 007 | Frontend: plain MapLibre + Vite in v1; **migrate to React at the start of v2** (trigger: adding styles, highlights list or share links) | Accepted |
+| 008 | v1 hosting: Oracle Cloud Always Free + Cloudflare Pages; **re-decide at start of v2** | Accepted (v1 only) |
+
+## 15. Setup checklist (things that need creating)
+*Why: the bad-memory list.*
+
+- [ ] GitHub repo `TheBackpacker` (public), MIT licence, README
+- [ ] Docker + Docker Compose locally; Java not needed if using the GraphHopper Docker image
+- [ ] Download Paris/Île-de-France extract from Geofabrik
+- [ ] GraphHopper config with `foot` profile + LM preparation
+- [ ] Python env for pipeline (`uv`/`venv`), `pyosmium`, `shapely`, `geopandas`
+- [ ] Tile provider chosen and attribution shown
+- [ ] Geocoder chosen (public Nominatim: max 1 req/s, custom User-Agent, attribution)
+- [ ] Domain name
+- [ ] Oracle Cloud account; Arm Always Free server; SSH key; firewall / security list (only 80/443/22 open)
+- [ ] Cloudflare account; Pages project for `web/`
+- [ ] Uptime monitor
+- [ ] GitHub Actions CI
+- [ ] Golden route list (≥ 5 Paris routes)
+
+## 16. Open questions
+1. ~~API language~~ → Python (FastAPI) ✅
+2. ~~Frontend framework~~ → Vite + MapLibre now, React in v2 ✅
+3. ~~Hosting~~ → Oracle Always Free + Cloudflare Pages for v1 ✅ (re-decide at v2). Domain still open (`*.pages.dev` is free).
+4. Analytics choice.
+5. CORS: open public API or frontend-only?
+6. Staging environment: needed?

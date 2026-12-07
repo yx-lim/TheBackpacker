@@ -1,0 +1,40 @@
+# GraphHopper 11.1 config for TheBackpacker (walking only).
+graphhopper:
+  datareader.file: data/paris.osm.pbf
+  graph.location: graph-cache/paris
+
+  profiles:
+    - name: foot
+      custom_model_files: [foot.json]
+
+  # No CH: scenic routing sends a custom model per request.
+  # LM (landmarks) keeps those flexible requests fast.
+  profiles_ch: []
+  profiles_lm:
+    - profile: foot
+
+  # GraphHopper prints the encoded values it still needs at startup; add them here.
+  graph.encoded_values: foot_access, foot_priority, foot_average_speed, foot_road_access, hike_rating, mtb_rating, country, road_class, road_environment
+
+  prepare.min_network_size: 200
+  prepare.subnetworks.threads: 1
+  routing.snap_preventions_default: tunnel, bridge, ferry
+  import.osm.ignored_highways: motorway,trunk
+  graph.dataaccess.default_type: RAM_STORE
+
+server:
+  application_connectors:
+    - type: http
+      port: 8989
+      bind_host: localhost
+  request_log:
+    appenders: []
+  admin_connectors:
+    - type: http
+      port: 8990
+      bind_host: localhost
+
+logging:
+  appenders:
+    - type: console
+      time_zone: UTC

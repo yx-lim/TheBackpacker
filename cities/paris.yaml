@@ -1,0 +1,6 @@
+# One file per supported city. Used by the Makefile and (later) the data pipeline.
+name: paris
+extract_url: https://download.geofabrik.de/europe/france/ile-de-france-latest.osm.pbf
+# Paris (inner city, slightly padded) — minLon,minLat,maxLon,maxLat
+bbox: 2.215,48.810,2.475,48.906
+language: fr
