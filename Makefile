@@ -15,6 +15,7 @@ help:
 	@echo "make zones        build scenic zones (data/$(CITY)/zones.geojson)"
 	@echo "make golden       compare shortest vs scenic on golden routes (needs make run)"
 	@echo "make api          start the Route API on :8000 (needs make run)"
+	@echo "make web          start the map page on :5173 (needs make api)"
 	@echo "make test         unit tests"
 	@echo "make clean-graph  delete the built graph (rebuild on next run)"
 
@@ -56,3 +57,6 @@ test:
 
 api:
 	uv run uvicorn api.app:app --reload --port 8000
+
+web:
+	cd web && npm install --silent && npx vite --port 5173

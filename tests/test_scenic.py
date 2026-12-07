@@ -69,3 +69,14 @@ def test_reachable_region_covers_every_leg():
     region = z.reachable(pts, budget_m=2600)
     for p in pts:
         assert region.contains(Point(z.to_m(p)))
+
+
+def test_highlights_spread_along_route():
+    from api.highlights import Highlight, spread
+
+    famous_at_end = [Highlight(f"A{i}", "attraction", "Q1", 0, 0, 9000 + i) for i in range(30)]
+    parks_early = [Highlight(f"P{i}", "park", None, 0, 0, 500 * i) for i in range(10)]
+    out = spread(famous_at_end + parks_early, length_m=10_000, limit=20)
+    assert len(out) == 20
+    assert any(h.along_m < 4500 for h in out)  # early stretch is represented
+    assert [h.along_m for h in out] == sorted(h.along_m for h in out)

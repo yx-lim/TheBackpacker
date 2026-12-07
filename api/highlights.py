@@ -57,13 +57,34 @@ class Highlights:
             prev = found.get(h.name)
             if prev is None or KIND_RANK.get(h.kind, 9) < KIND_RANK.get(prev.kind, 9):
                 found[h.name] = h
-        hs = sorted(found.values(), key=lambda h: (KIND_RANK.get(h.kind, 9), h.wikidata is None))
-        return sorted(hs[:MAX_HIGHLIGHTS], key=lambda h: h.along_m)
+        return spread(list(found.values()), line.length)
 
     def count(self, coords) -> int:
         line = LineString([self.zones.to_m(c) for c in coords])
         idx = self.tree.query(line, predicate="dwithin", distance=PASS_DISTANCE_M)
         return len({self.props[i]["name"] for i in idx})
+
+
+def _rank(h: Highlight):
+    return (KIND_RANK.get(h.kind, 9), h.wikidata is None)
+
+
+def spread(hs: list[Highlight], length_m: float, limit: int = MAX_HIGHLIGHTS) -> list[Highlight]:
+    """Pick up to `limit` highlights spread along the route.
+
+    First the best one in each of `limit` equal stretches of the route, then
+    fill any free slots with the best remaining ones. Result is in walking order.
+    """
+    if len(hs) <= limit:
+        return sorted(hs, key=lambda h: h.along_m)
+    stretch = max(length_m / limit, 1.0)
+    best: dict[int, Highlight] = {}
+    for h in sorted(hs, key=_rank):
+        best.setdefault(min(int(h.along_m // stretch), limit - 1), h)
+    chosen = list(best.values())
+    rest = [h for h in sorted(hs, key=_rank) if h not in chosen]
+    chosen += rest[: limit - len(chosen)]
+    return sorted(chosen, key=lambda h: h.along_m)
 
 
 def load_highlights(city: str, zones: Zones) -> Highlights:

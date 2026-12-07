@@ -77,7 +77,7 @@ On 23 November 2026, walking through Paris in the morning, Nathan took a small d
 | F6 | Style presets: Iconic / Local / Balanced | v2 |
 | F7 | List and pins of highlights passed (name, type, photo optional) | v2 |
 | F8 | "Open in Google Maps" deep link with waypoints; GPX export | v1 (link) / v2 (GPX) |
-| F9 | Shareable URL encoding from, to, detour, style | v2 |
+| F9 | Shareable URL encoding from, to, detour, style | v1 ✅ (from, via, to, detour; style in v2) |
 | F10 | Step-free option | ❓ |
 | F11 | Clear message when the route is outside a supported city | v1 |
 | F12 | Optional 👍/👎 "was it worth it?" feedback, anonymous | v3 |
@@ -163,7 +163,7 @@ How measured: privacy-friendly counts only (see §7). ❓ analytics tool.
 - [x] M1: GraphHopper running for Paris (local Java, foot profile) — 2026-12-07: graph ~20 s build, ~570 MB RAM, custom-model request 89 ms
 - [x] M2: zone GeoJSON pipeline + scenic custom model; detour cap working — 2026-12-07: 6 golden routes, all within +20%, scenic share 34–95% vs 22–58% for shortest, 57–435 ms
 - [x] M3: API endpoint `/v1/route` — 2026-12-07: stops, highlights, Google Maps link, cache, error codes; 15 tests. Nathan's 23 Nov walk: +13%, 48% → 85% in scenic zones, 0.9 s
-- [ ] M4: web map page (MapLibre) with two routes + slider
+- [x] M4: web map page (MapLibre) with two routes + slider — 2026-12-07: search, map taps, draggable pins, stops, slider, route cards, places list, Google Maps link, share link, night warning; checked on desktop + phone screenshots and 14 automated click-through checks
 - [ ] M5: walk 3 golden routes in Paris (incl. the 23 November one) and judge them
 - [ ] M6: public repo + deploy
 

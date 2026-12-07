@@ -20,7 +20,9 @@ make golden       # shortest vs scenic on the golden routes (DETOUR=0.1 to chang
 make test         # unit tests
 ```
 
-Python deps: [uv](https://docs.astral.sh/uv/) (`uv sync`).
+Python deps: [uv](https://docs.astral.sh/uv/) (`uv sync`). Web: Node 20+ (`cd web && npm install`).
+
+To run everything locally, use three terminals: `make run` (GraphHopper), `make api` (API on :8000), `make web` (map on :5173).
 
 Another city: add `cities/<name>.yaml`, then `make run CITY=<name>`
 (and set `datareader.file` / `graph.location` in `config/graphhopper.yml`).
@@ -30,7 +32,7 @@ Another city: add `cities/<name>.yaml`, then `make run CITY=<name>`
 - [x] M1 GraphHopper running for Paris (walking profile, LM for per-request custom models)
 - [x] M2 Scenic zones pipeline + custom model (`make zones`, `make golden`)
 - [x] M3 Route API (FastAPI) — `make api`, docs at http://localhost:8000/docs
-- [ ] M4 Web map (MapLibre + Vite)
+- [x] M4 Web map (MapLibre + Vite) — `make web`, open http://localhost:5173
 - [ ] M5 Golden routes walked and judged
 - [ ] M6 Public repo + deploy (Oracle Cloud Always Free + Cloudflare Pages)
 

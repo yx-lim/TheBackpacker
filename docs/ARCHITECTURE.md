@@ -38,7 +38,7 @@
 | **Data pipeline** | Download OSM extract; build scenic zones (GeoJSON) and scored landmarks; per-street scores in v3 | Python, `osmium`/`pyosmium`, `shapely`, `geopandas` | ✅ |
 | **Routing engine** | Shortest and custom-cost paths; shortest-path tree (`/spt`) for the detour ellipse | GraphHopper (Docker), `foot` profile, LM preparation enabled so custom models per request are fast | ✅ |
 | **Route API** | Public API. Validates input, calls GraphHopper, enforces the detour cap, picks landmark waypoints (v2), builds explanation, caches | Python 3.12+, FastAPI, `httpx` (async calls to GraphHopper), `pydantic` | ✅ |
-| **Web app** | Map, search, two routes, slider, styles, highlights, "Open in Google Maps" | v1: MapLibre GL JS + Vite + TypeScript, no framework. **v2: migrate to React** (ADR-007) | ✅ |
+| **Web app** | Map, search, two routes, slider, styles, highlights, "Open in Google Maps" | v1: MapLibre GL JS + Vite + TypeScript, no framework (`web/`, built 2026-12-07). Tiles: OpenFreeMap Positron. Search: Nominatim on Enter only (≤1 req/s), limited to the city's box. Dev server proxies `/api` → :8000; production uses `VITE_API_URL`. **v2: migrate to React** (ADR-007) | ✅ |
 | **Cache** | Repeat routes, landmark lookups | In-memory LRU (v1) → Redis (if >1 API instance) | ✅ |
 | **Reverse proxy** | TLS, rate limiting, compression | Caddy | ✅ suggestion |
 
@@ -260,6 +260,11 @@ gmap/
 - [ ] Uptime monitor
 - [ ] GitHub Actions CI
 - [ ] Golden route list (≥ 5 Paris routes)
+
+## 15b. Known limitations (found while building v1)
+- **More slack doesn't always mean a more scenic route.** The strongest setting tried is strength 3; when that already fits within 20%, raising the detour to 50% changes nothing. v2: add stronger settings, or search the strength until the budget is used.
+- Highlight dots for large areas (parks, squares) sit at the area's inner point, which can be off the route line.
+- Google Maps links only roughly follow the scenic route (about 3 waypoints).
 
 ## 16. Open questions
 1. ~~API language~~ → Python (FastAPI) ✅

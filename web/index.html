@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Scenic walking routes: see the city's best sights with only a small detour." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2C10 2 6 6.5 6 12c0 7.5 10 18 10 18s10-10.5 10-18C26 6.5 22 2 16 2z' fill='%230e8a6e'/><circle cx='16' cy='12' r='4' fill='white'/></svg>" />
+    <title>TheBackpacker</title>
+  </head>
+  <body>
+    <div id="map" aria-label="Map"></div>
+
+    <aside id="panel" aria-label="Route planner">
+      <header>
+        <h1>TheBackpacker</h1>
+        <p class="tagline">The scenic way there, without going far out of your way.</p>
+      </header>
+
+      <form id="places" autocomplete="off">
+        <div id="fields"></div>
+        <div class="row-actions">
+          <button type="button" id="add-stop" class="link">+ Add a stop</button>
+          <button type="button" id="locate" class="link">◎ Start from my location</button>
+        </div>
+        <p class="hint" id="hint">Type a place and press Enter, or tap the map.</p>
+      </form>
+
+      <div class="slider">
+        <label for="detour">Extra walking I'm OK with: <strong id="detour-label">20%</strong></label>
+        <input type="range" id="detour" min="0" max="50" step="5" value="20" />
+      </div>
+
+      <section id="result" hidden>
+        <div class="cards">
+          <button type="button" class="card scenic active" id="card-scenic" aria-pressed="true">
+            <span class="swatch"></span>
+            <span class="card-title">Scenic</span>
+            <span class="card-main" id="scenic-main"></span>
+            <span class="card-sub" id="scenic-sub"></span>
+          </button>
+          <button type="button" class="card shortest" id="card-shortest" aria-pressed="false">
+            <span class="swatch"></span>
+            <span class="card-title">Shortest</span>
+            <span class="card-main" id="shortest-main"></span>
+            <span class="card-sub" id="shortest-sub"></span>
+          </button>
+        </div>
+        <p class="notice" id="notice" hidden></p>
+        <a id="gmaps" class="button" target="_blank" rel="noopener">Open in Google Maps</a>
+        <h2 id="hl-title">On the way</h2>
+        <ol id="highlights"></ol>
+      </section>
+
+      <p class="error" id="error" role="alert" hidden></p>
+      <footer>Open source · MIT · Map data © OpenStreetMap contributors</footer>
+    </aside>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
